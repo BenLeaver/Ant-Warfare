@@ -12,7 +12,7 @@ using Ant.Navigation;
 /// 
 /// Each worker/soldier ant owns an instance of this class.
 /// </summary>
-public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
+public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
 {
     [SerializeField] private AntStateManager stateManager;
     [SerializeField] private AntContext context;
@@ -66,11 +66,16 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
 
     [Header("Separation")]
     private float separationRadius = 5.0f;
-    private float separationWeight = 0.3f;
+    private float separationWeight = 0.4f;
 
     [Header("Collision Separation")]
     [SerializeField] private float collisionRadius = 0.4f;
-    [SerializeField] private float collisionPushStrength = 0.5f;
+    [SerializeField] private float collisionMass = 1f;
+
+    public float CollisionRadius => collisionRadius;
+    public float CollisionMass => collisionMass;
+
+    //[SerializeField] private float collisionPushStrength = 0.5f;
 
     [SerializeField] private float waypointReachDistance = 0.5f;
 
@@ -385,7 +390,8 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
             float distance = offset.magnitude;
 
             float minDistance =
-                collisionRadius * 2f;
+                myInfo.Radius +
+                unit.Radius;
 
             if (distance < 0.001f)
             {
@@ -399,15 +405,18 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
             float overlap =
                 minDistance - distance;
 
+            float totalMass = myInfo.Mass + unit.Mass;
+            float myShare = unit.Mass / totalMass;
+
             push +=
                 offset.normalized *
-                overlap;
+                overlap *
+                myShare;
         }
 
         if (push.sqrMagnitude > 0.0001f)
         {
-            Vector2 pushOffset = push * collisionPushStrength;
-            Vector2 candidatePos = (Vector2)transform.position + pushOffset;
+            Vector2 candidatePos = (Vector2)transform.position + push;
 
             NavigationGrid grid =
                 NavigationManager.Instance.OverworldGrid;
@@ -423,8 +432,6 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
             {
                 transform.position = candidatePos;
             }
-
-            // TODO: Slide along valid axes
         }
     }
 

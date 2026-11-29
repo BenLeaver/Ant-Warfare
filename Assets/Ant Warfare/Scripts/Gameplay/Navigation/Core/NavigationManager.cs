@@ -14,6 +14,8 @@ namespace Ant.Navigation
         public int height = 1000;
         public float cellSize = 1f;
 
+        private float clearanceRadius = 1f;
+
         [SerializeField]
         private Tilemap[] walkableTilemaps;
 
@@ -79,10 +81,9 @@ namespace Ant.Navigation
                     }
 
                     bool blocked =
-                        Physics2D.OverlapBox(
+                        Physics2D.OverlapCircle(
                             worldPos,
-                            Vector2.one * cellSize * 0.9f,
-                            0f,
+                            clearanceRadius,
                             obstacleMask);
 
                     bool walkable =
@@ -95,6 +96,7 @@ namespace Ant.Navigation
             }
 
             Debug.Log("Navigation grid bake complete.");
+
         }
 
         public List<Vector2> RequestPath(Vector2 start, Vector2 end)

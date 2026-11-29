@@ -416,9 +416,12 @@ MonoBehaviour:
   attackDelay: 1
   pickupRange: 1
   moveSpeed: 4.5
+  collisionRadius: 0.4
+  collisionMass: 1
   waypointReachDistance: 0.5
   firstAid: 0
   foodMult: 1
+  problematic: 0
 --- !u!114 &-4331071525010042543
 MonoBehaviour:
   m_ObjectHideFlags: 0

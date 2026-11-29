@@ -12,7 +12,7 @@ using UnityEngine.AI;
 /// Also contains useful utility methods to use when pathfinding with the navmesh.
 /// 
 /// </summary>
-public class BugStateManager : StateManager
+public class BugStateManager : StateManager, IPhysicalUnit
 {
     public enum RotationMode
     {
@@ -35,6 +35,14 @@ public class BugStateManager : StateManager
     public float dropRadius = 2f;
 
     protected RotationMode currentRotationMode = RotationMode.MovementDirection;
+
+    [Header("Physical Properties")]
+
+    [SerializeField] private float collisionRadius = 0.75f;
+    [SerializeField] private float collisionMass = 5f;
+
+    public float CollisionRadius => collisionRadius;
+    public float CollisionMass => collisionMass;
 
     protected virtual void Awake()
     {

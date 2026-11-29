@@ -7,6 +7,5 @@ namespace Ant.Navigation
         public bool Walkable;
         public Vector2Int Cell;
         public Vector2 WorldPosition;
-        //public int Clearance;
     }
 }
