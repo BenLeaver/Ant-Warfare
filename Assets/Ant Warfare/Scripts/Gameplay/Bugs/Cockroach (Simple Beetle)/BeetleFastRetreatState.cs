@@ -50,7 +50,7 @@ public class BeetleFastRetreatState : BeetleBaseState
             }
         }
 
-        if (!manager.Agent.pathPending && manager.Agent.remainingDistance <= 0.5f)
+        if (!manager.HasActivePath())
         {
             SetRetreatDestination();
         }
@@ -62,7 +62,7 @@ public class BeetleFastRetreatState : BeetleBaseState
     private void SetRetreatDestination()
     {
         Vector3 destination = manager.GetRetreatPoint();
-        manager.Agent.SetDestination(destination);
+        manager.SetDestination(destination);
     }
 
     public override void OnDamageTaken() { }

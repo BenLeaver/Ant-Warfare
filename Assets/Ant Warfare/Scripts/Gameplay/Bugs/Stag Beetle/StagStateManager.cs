@@ -1,6 +1,5 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
+using Ant.Navigation;
 
 /// <summary>
 /// Acts as context for the stage beetle's finite state machine.
@@ -8,9 +7,8 @@ using UnityEngine;
 /// </summary>
 public class StagStateManager : BugStateManager
 {
-    [Header("NavMesh & Movement")]
-    public float moveSpeed = 2f;
-    public float fastMoveSpeed = 3f;
+    [Header("Movement")]
+    public float moveSpeed = 3f;
 
     [Header("Attacks")]
     public float simpleAttackDamage = 50f;
@@ -35,6 +33,8 @@ public class StagStateManager : BugStateManager
         SimpleAttackState = new StagSimpleAttackState(this);
         ThrowState = new StagThrowState(this);
 
+        currentMoveSpeed = moveSpeed;
+
         currentState = IdleState;
         currentState.EnterState();
     }
@@ -46,6 +46,8 @@ public class StagStateManager : BugStateManager
 
     public Vector3 GetEnemyThrowTarget(GameObject thrownAnt)
     {
+        NavigationGrid grid = NavigationManager.Instance.OverworldGrid;
+
         const float maxThrowRange = 20f;
         const float minThrowRange = 10f;
         const int attempts = 100;
@@ -62,12 +64,14 @@ public class StagStateManager : BugStateManager
             targetPos.x += rX;
             targetPos.y += rY;
 
-            if (UnityEngine.AI.NavMesh.SamplePosition(targetPos, out UnityEngine.AI.NavMeshHit hit, 5f, UnityEngine.AI.NavMesh.AllAreas) 
-                && HasValidPath(hit.position))
+
+            Vector2Int cell = grid.WorldToCell(targetPos);
+            NavigationCell navCell = grid.GetCell(cell);
+
+            if (navCell != null && navCell.Walkable)
             {
-                return hit.position;
+                return navCell.WorldPosition;
             }
-            // If path is invalid (unlikely), fall through to random logic
         }
         
         for (int i = 0; i < attempts; i++)
@@ -80,11 +84,13 @@ public class StagStateManager : BugStateManager
                 myInfo.transform.position +
                 new Vector3(dir.x, dir.y, 0f) * dist;
 
-            if (!UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit hit, 5f, UnityEngine.AI.NavMesh.AllAreas))
-                continue;
+            Vector2Int cell = grid.WorldToCell(candidate);
+            NavigationCell navCell = grid.GetCell(cell);
 
-            if (HasValidPath(hit.position))
-                return hit.position;
+            if (navCell != null && navCell.Walkable)
+            {
+                return navCell.WorldPosition;
+            }
         }
 
         Debug.LogWarning($"[{name}] GetEnemyThrowTarget failed: no reachable target found.");

@@ -71,12 +71,6 @@ public class StagThrowState : StagBaseState
 
         Vector3 targetPoint = manager.GetEnemyThrowTarget(closestEnemy.go);
 
-        if (!manager.HasValidPath(targetPoint))
-        {
-            Debug.LogWarning("No valid path to the throw target");
-            return;
-        }
-
         ThrownAnt thrown = closestEnemy.go.AddComponent<ThrownAnt>();
 
         thrown.Initialise(targetPoint, 0.6f, manager.throwDamage, manager.throwImpactEffect, closestEnemy);

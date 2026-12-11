@@ -22,7 +22,7 @@ public class StagAttackIdleState : StagBaseState
         manager.anim.SetInteger("attackDecision", 0);
         decisionTime = 1f + Random.Range(-0.1f, 0.1f);
         elapsed = 0f;
-        manager.Agent.ResetPath();
+        manager.StopMovement();
         manager.SetRotationMode(BugStateManager.RotationMode.ClosestEnemy);
     }
 

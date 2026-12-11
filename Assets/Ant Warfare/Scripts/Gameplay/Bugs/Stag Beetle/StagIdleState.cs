@@ -19,8 +19,7 @@ public class StagIdleState : StagBaseState
         manager.currentStateName = "Idle";
         idleTime = Random.Range(5f, 10f);
         elapsed = 0f;
-        manager.Agent.ResetPath();
-        manager.anim.SetBool("isMoving", false);
+        manager.StopMovement();
     }
 
     /// <summary>

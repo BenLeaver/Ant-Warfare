@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.AI;
+using Ant.Navigation;
 
 /// <summary>
 /// A StateManager used to represent a unit in the game e.g. Beetles.
@@ -22,14 +22,14 @@ public class BugStateManager : StateManager, IPhysicalUnit
     }
 
     public UnitInfo myInfo;
-
-    //[Header("NavMesh & Movement")]
-    public UnityEngine.AI.NavMeshAgent Agent;
-    private NavMeshPath _path;
     public Animator anim;
     public float rotationSpeed = 5f;
 
-    //[Header("Death")]
+    protected List<Vector2> currentPath;
+    protected int currentWaypointIndex;
+    protected float currentMoveSpeed;
+    private float waypointReachDistance = 0.5f;
+
     public GameObject foodPrefab;
     public int foodAmount = 5;
     public float dropRadius = 2f;
@@ -46,11 +46,7 @@ public class BugStateManager : StateManager, IPhysicalUnit
 
     protected virtual void Awake()
     {
-        Agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
-        Agent.updateRotation = false;
-        Agent.updateUpAxis = false;
 
-        _path = new NavMeshPath();
     }
 
     private void OnEnable()
@@ -63,7 +59,95 @@ public class BugStateManager : StateManager, IPhysicalUnit
 
     public override void Update()
     {
+        UpdatePathMovement();
+
         base.Update();
+    }
+
+    public bool HasActivePath()
+    {
+        return currentPath != null && currentWaypointIndex < currentPath.Count;
+    }
+
+    public void SetDestination(Vector3 target)
+    {
+        anim.SetBool("isMoving", true);
+
+        currentPath = NavigationManager.Instance.RequestPath(myInfo.transform.position, target);
+        currentWaypointIndex = 0;
+    }
+
+    public void StopMovement()
+    {
+        currentPath = null;
+        currentWaypointIndex = 0;
+        anim.SetBool("isMoving", false);
+    }
+
+    protected virtual void UpdatePathMovement()
+    {
+        if (currentPath == null)
+            return;
+
+        if (currentWaypointIndex >= currentPath.Count)
+            return;
+
+        Vector2 waypoint = currentPath[currentWaypointIndex];
+        Vector2 currentPos = myInfo.transform.position;
+        Vector2 direction = (waypoint - currentPos);
+        float distance = direction.magnitude;
+
+        if (distance <= waypointReachDistance)
+        {
+            currentWaypointIndex++;
+
+            if (currentWaypointIndex >= currentPath.Count)
+            {
+                StopMovement();
+                return;
+            }
+
+            waypoint = currentPath[currentWaypointIndex];
+            direction = waypoint - (Vector2)myInfo.transform.position;
+            distance = direction.magnitude;
+        }
+
+        direction.Normalize();
+
+        // Separation/other ant world move logic?
+
+        Debug.Log($"Moving {currentMoveSpeed} {direction}");
+
+        myInfo.transform.position +=
+            (Vector3)(
+                direction *
+                currentMoveSpeed *
+                Time.deltaTime);
+    }
+
+    protected void RotateTowardsMovementPath()
+    {
+        if (!HasActivePath()) return;
+
+        Vector2 waypoint = currentPath[currentWaypointIndex];
+        Vector2 direction = waypoint - (Vector2)myInfo.transform.position;
+
+        SetRotation(direction);
+    }
+
+    public void SetRotation(Vector3 direction)
+    {
+        if (direction.sqrMagnitude < 0.001f) return;
+
+        float rotationSpeed = 10f;
+        direction.z = 0f;
+        Quaternion targetRotation = Quaternion.LookRotation(Vector3.forward, direction.normalized);
+
+        myInfo.transform.rotation = Quaternion.Slerp(
+            myInfo.transform.rotation,
+            targetRotation,
+            rotationSpeed * Time.deltaTime
+        );
     }
 
     protected void LateUpdate()
@@ -71,7 +155,7 @@ public class BugStateManager : StateManager, IPhysicalUnit
         switch (currentRotationMode)
         {
             case RotationMode.MovementDirection:
-                RotateTowardsMovementTarget();
+                RotateTowardsMovementPath();
                 break;
             case RotationMode.ClosestEnemy:
                 RotateTowardsClosestEnemy();
@@ -84,19 +168,6 @@ public class BugStateManager : StateManager, IPhysicalUnit
     public void SetRotationMode(RotationMode mode)
     {
         currentRotationMode = mode;
-    }
-
-    /// <summary>
-    /// Smoothly rotates the to face its NavMesh steering target.
-    /// </summary>
-    protected void RotateTowardsMovementTarget()
-    {
-        Vector3 direction = Agent.steeringTarget - myInfo.transform.position;
-        if (direction.sqrMagnitude > 0.1f)
-        {
-            Quaternion targetRotation = Quaternion.LookRotation(Vector3.forward, direction);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * rotationSpeed);
-        }
     }
 
     protected void RotateTowardsClosestEnemy()
@@ -192,59 +263,62 @@ public class BugStateManager : StateManager, IPhysicalUnit
         Destroy(gameObject);
     }
 
-    /// <summary>
-    /// Returns whether the navmesh agent can find a path to the specified target point.
-    /// </summary>
-    /// <param name="target">Vector3 representing the target coordinates.</param>
-    /// <returns></returns>
-    public bool HasValidPath(Vector3 target)
+    public Vector3 GetReachableGridPoint(
+        Vector3 origin,
+        float minRange,
+        float maxRange,
+        int attempts = 20)
     {
-        if (!Agent.isOnNavMesh) return false;
+        NavigationGrid grid = NavigationManager.Instance.OverworldGrid;
 
-        NavMesh.CalculatePath(Agent.transform.position, target, NavMesh.AllAreas, _path);
-        return _path.status == NavMeshPathStatus.PathComplete;
-    }
-
-    public Vector3 GetReachableNavMeshPoint(Vector3 origin, float minRange, float maxRange,
-    int attempts = 50, float snapDistance = 2f)
-    {
-        if (!Agent.isOnNavMesh)
+        if (grid == null)
         {
-            Debug.LogWarning("Bug is not on NavMesh");
-            return transform.position;
+            Debug.LogWarning("Navigation grid is null");
+            return myInfo.transform.position;
         }
+
+        // Ensure origin is inside a walkable cell.
+        Vector2Int originCell =
+            grid.WorldToCell(origin);
+
+        NavigationCell startCell =
+            grid.GetCell(originCell);
+
+        if (startCell == null || !startCell.Walkable)
+        {
+            origin = myInfo.transform.position;
+        }
+
         for (int i = 0; i < attempts; i++)
         {
             Vector2 dir2D = Random.insideUnitCircle.normalized;
-            float dist = Random.Range(minRange, maxRange);
+
+            float t = Random.value;
+            float dist = Mathf.Lerp(minRange, maxRange, t * t);
 
             Vector3 candidate =
-                origin + new Vector3(dir2D.x, dir2D.y, 0f) * dist;
+                origin +
+                new Vector3(dir2D.x, dir2D.y, 0f) * dist;
 
-            if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, snapDistance, Agent.areaMask))
+            Vector2Int candidateCell =
+                grid.WorldToCell(candidate);
+
+            NavigationCell cell =
+                grid.GetCell(candidateCell);
+
+            if (cell == null)
                 continue;
 
-            Vector3 flattened = new Vector3(hit.position.x, hit.position.y, 0f);
+            if (!cell.Walkable)
+                continue;
 
-            if (HasValidPath(flattened))
-                return flattened;
+            return cell.WorldPosition;
         }
-        Debug.LogWarning("No valid navmesh point found");
-        return transform.position;
-    }
 
-    /// <summary>
-    /// Attempts to snap a point to the nearest NavMesh location.
-    /// </summary>
-    public bool TryGetNavmeshPointNear(Vector3 point, float snapDistance, out Vector3 result)
-    {
-        if (NavMesh.SamplePosition(point, out NavMeshHit hit, snapDistance, NavMesh.AllAreas))
-        {
-            result = hit.position;
-            return true;
-        }
-        result = point;
-        return false;
+        Debug.LogWarning(
+            $"No valid grid point found for origin {origin}, maxRange {maxRange}");
+
+        return myInfo.transform.position;
     }
 
     /// <summary>
@@ -268,7 +342,7 @@ public class BugStateManager : StateManager, IPhysicalUnit
         if (enemy == null)
         {
             Vector3 fallback =
-                GetReachableNavMeshPoint(transform.position, 3f, 8f, maxAttempts);
+                GetReachableGridPoint(transform.position, 3f, 8f, maxAttempts);
 
             if (fallback == transform.position)
             {
@@ -280,7 +354,7 @@ public class BugStateManager : StateManager, IPhysicalUnit
         }
 
         // Direction away from the enemy
-        Vector3 away = transform.position - enemy.transform.position;
+        Vector3 away = myInfo.transform.position - enemy.transform.position;
 
         if (away.sqrMagnitude < 0.01f)
             away = Random.insideUnitCircle.normalized;
@@ -291,7 +365,7 @@ public class BugStateManager : StateManager, IPhysicalUnit
         Vector3 biasedOrigin = transform.position + away * 0.5f;
 
         Vector3 retreatPoint =
-            GetReachableNavMeshPoint(
+            GetReachableGridPoint(
                 biasedOrigin,
                 minRange: 6f,
                 maxRange: 12f,

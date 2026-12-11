@@ -8,11 +8,10 @@ using System.Collections.Generic;
 /// </summary>
 public class BeetleStateManager : BugStateManager
 {
-    [Header("NavMesh & Movement")]
+    [Header("Movement")]
     public float walkSpeed = 3f;
     public float fastRetreatSpeed = 8f;
 
-    //[Header("States")]
     public BeetleIdleState IdleState { get; private set; }
     public BeetleWalkState WalkState { get; private set; }
     public BeetleFastRetreatState FastRetreatState { get; private set; }
@@ -40,7 +39,7 @@ public class BeetleStateManager : BugStateManager
     /// </summary>
     public void ChangeSpeed(float newSpeed)
     {
-        Agent.speed = newSpeed;
+        currentMoveSpeed = newSpeed;
         anim.SetFloat("speed", newSpeed);
         anim.SetBool("isMoving", newSpeed > 0);
     }

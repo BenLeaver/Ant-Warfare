@@ -16,7 +16,7 @@ public class BeetleWalkState : BeetleBaseState
         manager.currentStateName = "Walk";
         manager.ChangeSpeed(manager.walkSpeed);
         
-        Vector3 randomPoint = manager.GetReachableNavMeshPoint(manager.transform.position, 3f, 8f);
+        Vector3 randomPoint = manager.GetReachableGridPoint(manager.transform.position, 3f, 8f);
         if (randomPoint == manager.transform.position)
         {
             manager.ChangeState(manager.IdleState);
@@ -24,7 +24,7 @@ public class BeetleWalkState : BeetleBaseState
         }
         else
         {
-            manager.Agent.SetDestination(randomPoint);
+            manager.SetDestination(randomPoint);
         }
     }
 
@@ -33,7 +33,7 @@ public class BeetleWalkState : BeetleBaseState
     /// </summary>
     public override void UpdateState()
     {
-        if (!manager.Agent.pathPending && manager.Agent.remainingDistance <= 1f)
+        if (!manager.HasActivePath())
         {
             manager.ChangeState(manager.IdleState);
         }

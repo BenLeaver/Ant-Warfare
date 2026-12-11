@@ -15,7 +15,7 @@ public class StagMoveState : StagBaseState
     public override void EnterState() {
         manager.currentStateName = "Move";
         manager.anim.SetBool("isMoving", true);
-        Vector3 randomPoint = manager.GetReachableNavMeshPoint(manager.transform.position, 2f, 5f);
+        Vector3 randomPoint = manager.GetReachableGridPoint(manager.transform.position, 2f, 5f);
         if (randomPoint == manager.transform.position)
         {
             manager.ChangeState(manager.IdleState);
@@ -23,7 +23,7 @@ public class StagMoveState : StagBaseState
         }
         else
         {
-            manager.Agent.SetDestination(randomPoint);
+            manager.SetDestination(randomPoint);
         }
     }
 
@@ -32,7 +32,8 @@ public class StagMoveState : StagBaseState
             manager.ChangeState(manager.MoveTowardsEnemyState);
             return;
         }
-        else if (!manager.Agent.pathPending && manager.Agent.remainingDistance <= 1f){
+        // TODO: Update HasActivePath to instead check distance to destination against a threshold.
+        else if (!manager.HasActivePath()){
             manager.ChangeState(manager.IdleState);
             return;
         }
