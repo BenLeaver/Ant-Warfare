@@ -30,9 +30,13 @@ public class AntFollowPathState : BaseAntState
 
         if (!isResuming)
         {
-            //Debug.Log($"Entering FollowPath state for the first time and moving towards: {context.LocalTarget}");
-            context.UltimateTarget = target; 
+            context.UltimateTarget = target;
             context.LocalTarget = context.GetValidPointWithinRange(target, 0f, 7.5f);
+
+            if (context.World.Problematic)
+            {
+                Debug.Log($"Entering FollowPath state for the first time and moving towards: L:{context.LocalTarget} U:{target}");
+            }
         }
         
         context.World.SetDestination(context.LocalTarget);

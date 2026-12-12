@@ -159,11 +159,11 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
     {
         if (problematic)
         {
-            if (currentPath == null)
-                Debug.Log("Current path is null");
+            //if (currentPath == null)
+                //Debug.Log("Current path is null");
 
-            Debug.Log($"Path Length: {currentPath.Count}");
-            Debug.Log($"Current Waypoint Index: {CurrentWaypointIndex}");
+            //Debug.Log($"Path Length: {currentPath.Count}");
+            //Debug.Log($"Current Waypoint Index: {CurrentWaypointIndex}");
             
         }
             
@@ -260,8 +260,8 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
         Vector2 waypoint = currentPath[currentWaypointIndex];
         Vector2 currentPos = transform.position;
         Vector2 direction = (waypoint - currentPos);
-        if (problematic)
-            Debug.Log($"Initial. Waypoint:{waypoint}, current:{currentPos}, direction:{direction}");
+        //if (problematic)
+            //Debug.Log($"Initial. Waypoint:{waypoint}, current:{currentPos}, direction:{direction}");
 
         float distance = direction.magnitude;
         if (distance <= waypointReachDistance)
@@ -280,8 +280,8 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
             direction = waypoint - (Vector2)transform.position;
             distance = direction.magnitude;
 
-            if (problematic)
-                Debug.Log($"Reached Waypoint. New waypoint:{waypoint}, New direction: {direction}, Transform.position: {(Vector2)transform.position}");
+            //if (problematic)
+                //Debug.Log($"Reached Waypoint. New waypoint:{waypoint}, New direction: {direction}, Transform.position: {(Vector2)transform.position}");
         }
         
         direction.Normalize();
@@ -353,7 +353,6 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
             transform.position += (Vector3)(finalDirection * moveDistance);
         }
     }
-
 
     public void SetDestination(Vector3 target)
     {
