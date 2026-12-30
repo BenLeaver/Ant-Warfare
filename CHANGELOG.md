@@ -28,3 +28,8 @@ This changelog begins at **v0.0.0**, marking the start of formal versioning.
 ## v0.0.5 Bug Fixes
 - Stag beetle returns to idle state when the nearest enemy was not found
 - Healing upgrades now affect the health bar display
+
+## v0.0.6 Custom Navigation/Movement System
+- Removed all references to unity navmesh system
+- Replaced with a custom navigation system that uses a grid-based A* pathfinding algorithm
+- Centralised movement and rotation logic into `UnitMovement`
