@@ -16,6 +16,7 @@ public class StagIdleState : StagBaseState
     /// Initializes idle duration and stops movement.
     /// </summary>
     public override void EnterState() {
+        manager.SetRotationMode(UnitMovement.RotationMode.MovementDirection);
         manager.currentStateName = "Idle";
         idleTime = Random.Range(5f, 10f);
         elapsed = 0f;

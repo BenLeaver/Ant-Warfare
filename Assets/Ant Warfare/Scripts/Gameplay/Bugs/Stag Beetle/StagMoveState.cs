@@ -13,6 +13,7 @@ public class StagMoveState : StagBaseState
     /// Attempts to chose a random navigable destination.
     /// </summary>
     public override void EnterState() {
+        manager.SetRotationMode(UnitMovement.RotationMode.MovementDirection);
         manager.currentStateName = "Move";
         manager.anim.SetBool("isMoving", true);
         Vector3 randomPoint = manager.GetReachableGridPoint(manager.transform.position, 2f, 5f);

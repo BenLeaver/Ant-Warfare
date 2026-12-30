@@ -23,7 +23,7 @@ public class StagAttackIdleState : StagBaseState
         decisionTime = 1f + Random.Range(-0.1f, 0.1f);
         elapsed = 0f;
         manager.StopMovement();
-        manager.SetRotationMode(BugStateManager.RotationMode.ClosestEnemy);
+        manager.SetRotationMode(UnitMovement.RotationMode.ClosestEnemy);
     }
 
     public override void UpdateState() {
@@ -48,12 +48,10 @@ public class StagAttackIdleState : StagBaseState
 
             if (closestEnemyDist > 15f)
             {
-                manager.SetRotationMode(BugStateManager.RotationMode.MovementDirection);
                 manager.ChangeState(manager.IdleState);
             }
             else if (closestEnemyDist > 4f)
             {
-                manager.SetRotationMode(BugStateManager.RotationMode.MovementDirection);
                 manager.ChangeState(manager.MoveTowardsEnemyState);
             }
             else

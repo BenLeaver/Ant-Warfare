@@ -15,7 +15,8 @@ public class StagThrowState : StagBaseState
     private GameObject stag;
 
     public override void EnterState() {
-        manager.currentStateName = "SimpleAttack";
+        manager.SetRotationMode(UnitMovement.RotationMode.ClosestEnemy);
+        manager.currentStateName = "StagThrow";
         manager.anim.SetBool("isMoving", false);
         manager.anim.SetInteger("attackDecision", 2);
         elapsed = 0f;

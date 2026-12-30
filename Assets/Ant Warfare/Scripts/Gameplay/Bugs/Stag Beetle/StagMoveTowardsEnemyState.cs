@@ -9,6 +9,7 @@ public class StagMoveTowardsEnemyState : StagBaseState
     private float repathTimer;
 
     public override void EnterState() {
+        manager.SetRotationMode(UnitMovement.RotationMode.MovementDirection);
         manager.currentStateName = "MoveTowardsEnemy";
         manager.anim.SetBool("isMoving", true);
 

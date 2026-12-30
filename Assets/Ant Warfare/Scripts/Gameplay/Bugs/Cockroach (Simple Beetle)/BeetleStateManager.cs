@@ -1,6 +1,4 @@
 using UnityEngine;
-using UnityEngine.AI;
-using System.Collections.Generic;
 
 /// <summary>
 /// Acts as context for the cockroach beetle's finite state machine.
@@ -27,20 +25,5 @@ public class BeetleStateManager : BugStateManager
 
         currentState = IdleState;
         currentState.EnterState();
-    }
-
-    public override void Update()
-    {
-        base.Update();
-    }
-
-    /// <summary>
-    /// Updates NavMeshAgent speed and animation parameters.
-    /// </summary>
-    public void ChangeSpeed(float newSpeed)
-    {
-        currentMoveSpeed = newSpeed;
-        anim.SetFloat("speed", newSpeed);
-        anim.SetBool("isMoving", newSpeed > 0);
     }
 }

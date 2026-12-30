@@ -50,23 +50,15 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
 
     // Navigation
     [Header("Movement")]
+    private UnitMovement movement;
     [SerializeField] private float moveSpeed = 3.5f;
-    public float MoveSpeed => moveSpeed;
+    public float MoveSpeed => movement.MoveSpeed;
 
-    private List<Vector2> currentPath;
-    private int currentWaypointIndex;
-    public List<Vector2> CurrentPath => currentPath;
-    public int CurrentWaypointIndex => currentWaypointIndex;
-
-    private bool autoRotate = true;
     public bool AutoRotate {
-        get => autoRotate;
-        set => autoRotate = value;
+        get => movement.AutoRotate;
+        set => movement.AutoRotate = value;
     }
 
-    [Header("Separation")]
-    private float separationRadius = 5.0f;
-    private float separationWeight = 0.4f;
 
     [Header("Collision Separation")]
     [SerializeField] private float collisionRadius = 0.4f;
@@ -74,10 +66,6 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
 
     public float CollisionRadius => collisionRadius;
     public float CollisionMass => collisionMass;
-
-    //[SerializeField] private float collisionPushStrength = 0.5f;
-
-    [SerializeField] private float waypointReachDistance = 0.5f;
 
     private bool isDying = false;
 
@@ -96,6 +84,7 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
     {
         healthScript = GetComponent<SHealth>();
         anim = GetComponent<Animator>();
+        movement = GetComponent<UnitMovement>();
     }
 
     /// <summary>
@@ -118,6 +107,10 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
         // Register unit in manager
         myInfo = UnitManager.Instance.RegisterUnit(gameObject);
 
+        // Initialize movement component
+        movement.Initialize(myInfo);
+        movement.SetSpeed(moveSpeed);
+
         // Initialise state system.
         context = new AntContext(this);
         stateManager = new AntStateManager(context);
@@ -125,10 +118,11 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
         stateManager.Initialize();
 
         // Initialise AI brain debugging system.
-        if (GetComponent<AntAIDebug>())
+        AntAIDebug debug = GetComponent<AntAIDebug>();
+        if (debug != null)
         {
-            GetComponent<AntAIDebug>().context = context;
-            GetComponent<AntAIDebug>().manager = stateManager;
+            debug.context = context;
+            debug.manager = stateManager;
         }
     }
 
@@ -157,23 +151,11 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
 
     void Update()
     {
-        if (problematic)
-        {
-            //if (currentPath == null)
-                //Debug.Log("Current path is null");
-
-            //Debug.Log($"Path Length: {currentPath.Count}");
-            //Debug.Log($"Current Waypoint Index: {CurrentWaypointIndex}");
-            
-        }
-            
-
         CheckUpgradesOnUpdate();
         stateManager.Tick(Time.deltaTime);
+        movement.Tick(Time.deltaTime);
 
-        UpdatePathMovement();
-
-        ResolveOverlaps();
+        anim.SetBool("isWalking", movement.HasActivePath());
 
         // Keep carried food attached to mouth
         if (foodCarried != null)
@@ -198,240 +180,19 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
 
     public void SetRotation(Vector3 direction)
     {
-        if (direction.sqrMagnitude < 0.001f) return;
-
-        float rotationSpeed = 10f;
-
-        direction.z = 0f;
-        Quaternion targetRotation = Quaternion.LookRotation(Vector3.forward, direction.normalized);
-
-        myInfo.transform.rotation = Quaternion.Slerp(
-            myInfo.transform.rotation, 
-            targetRotation, 
-            rotationSpeed * Time.deltaTime);
-    }
-
-    private Vector2 CalculateSeparationForce()
-    {
-        Vector2 force = Vector2.zero;
-
-        List<UnitInfo> nearbyUnits = UnitManager.Instance.GetNearbyUnits(transform.position);
-
-        foreach (UnitInfo unit in nearbyUnits)
-        {
-            if (unit == myInfo)
-                continue;
-
-            if (unit.team != myInfo.team)
-                continue;
-
-            Vector2 offset =
-                (Vector2)transform.position -
-                (Vector2)unit.transform.position;
-
-            float distance = offset.magnitude;
-
-            if (distance < 0.001f)
-                continue;
-
-            if (distance > separationRadius)
-                continue;
-
-            //float strength = (separationRadius - distance) / separationRadius;
-            float strength = 0.1f;
-
-            force +=
-                offset.normalized * strength;
-        }
-
-        return force;
-    }
-
-    private void UpdatePathMovement()
-    {
-        if (currentPath == null)
-        {
-            return;
-        }
-
-        if (currentWaypointIndex >= currentPath.Count)
-            return;
-
-        Vector2 waypoint = currentPath[currentWaypointIndex];
-        Vector2 currentPos = transform.position;
-        Vector2 direction = (waypoint - currentPos);
-        //if (problematic)
-            //Debug.Log($"Initial. Waypoint:{waypoint}, current:{currentPos}, direction:{direction}");
-
-        float distance = direction.magnitude;
-        if (distance <= waypointReachDistance)
-        {
-            
-            currentWaypointIndex++;
-
-            if (currentWaypointIndex >= currentPath.Count)
-            {
-                anim.SetBool("isWalking", false);
-                return;
-            }
-
-            waypoint = currentPath[currentWaypointIndex];
-
-            direction = waypoint - (Vector2)transform.position;
-            distance = direction.magnitude;
-
-            //if (problematic)
-                //Debug.Log($"Reached Waypoint. New waypoint:{waypoint}, New direction: {direction}, Transform.position: {(Vector2)transform.position}");
-        }
-        
-        direction.Normalize();
-
-        Vector2 separation = CalculateSeparationForce() * separationWeight;
-
-        // Preferred movement direction including separation.
-        Vector2 separatedDirection = direction + separation;
-        if (separatedDirection.sqrMagnitude > 0.0001f)
-        {
-            separatedDirection.Normalize();
-        }
-        else
-        {
-            separatedDirection = direction;
-        }
-
-        float moveDistance = moveSpeed * Time.deltaTime;
-
-        // Check whether separation would push onto non-walkable terrain.
-        NavigationGrid grid =
-            NavigationManager.Instance.OverworldGrid;
-
-        Vector2 separatedCandidatePos =
-            currentPos +
-            separatedDirection * moveDistance;
-
-        bool canUseSeparation = false;
-
-        if (grid != null)
-        {
-            Vector2Int candidateCell =
-                grid.WorldToCell(separatedCandidatePos);
-
-            NavigationCell navCell =
-                grid.GetCell(candidateCell);
-
-            canUseSeparation =
-                navCell != null &&
-                navCell.Walkable;
-        }
-
-        // If separation would move us into a wall,
-        // fall back to pure path following.
-        Vector2 finalDirection =
-            canUseSeparation
-                ? separatedDirection
-                : direction;
-
-        if (autoRotate)
-        {
-            // Autorotate to where the ant is moving towards.
-            SetRotation(finalDirection);
-        }
-
-        //transform.position += (Vector3)(direction * moveDistance);
-        if (moveDistance >= distance)
-        {
-            transform.position = waypoint;
-            if (problematic)
-            {
-                Debug.Log($"{moveDistance} >= {distance}");
-                Debug.Log(waypoint);
-                Debug.Log(currentPos);
-            }
-        }
-        else
-        {
-            transform.position += (Vector3)(finalDirection * moveDistance);
-        }
+        movement.SetRotation(direction);
     }
 
     public void SetDestination(Vector3 target)
     {
-        anim.SetBool("isWalking", true);
-
-        currentPath = NavigationManager.Instance.RequestPath(transform.position, target);
-        currentWaypointIndex = 0;
+        movement.SetDestination(target);
+        anim.SetBool("isWalking", movement.HasActivePath());
     }
 
     public void StopMovement()
     {
+        movement.StopMovement();
         anim.SetBool("isWalking", false);
-
-        currentPath = null;
-        currentWaypointIndex = 0;
-    }
-
-    private void ResolveOverlaps()
-    {
-        List<UnitInfo> nearbyUnits =
-            UnitManager.Instance.GetNearbyUnits(transform.position);
-
-        Vector2 push = Vector2.zero;
-
-        foreach (UnitInfo unit in nearbyUnits)
-        {
-            if (unit == myInfo)
-                continue;
-
-            Vector2 offset =
-                (Vector2)transform.position -
-                (Vector2)unit.transform.position;
-
-            float distance = offset.magnitude;
-
-            float minDistance =
-                myInfo.Radius +
-                unit.Radius;
-
-            if (distance < 0.001f)
-            {
-                offset = Random.insideUnitCircle.normalized;
-                distance = 0.001f;
-            }
-
-            if (distance >= minDistance)
-                continue;
-
-            float overlap =
-                minDistance - distance;
-
-            float totalMass = myInfo.Mass + unit.Mass;
-            float myShare = unit.Mass / totalMass;
-
-            push +=
-                offset.normalized *
-                overlap *
-                myShare;
-        }
-
-        if (push.sqrMagnitude > 0.0001f)
-        {
-            Vector2 candidatePos = (Vector2)transform.position + push;
-
-            NavigationGrid grid =
-                NavigationManager.Instance.OverworldGrid;
-
-            Vector2Int cell =
-                grid.WorldToCell(candidatePos);
-
-            NavigationCell navCell =
-                grid.GetCell(cell);
-
-            if (navCell != null &&
-                navCell.Walkable)
-            {
-                transform.position = candidatePos;
-            }
-        }
     }
 
     public bool HasReached(Vector3 target, float threshold)
@@ -441,7 +202,7 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
 
     public bool HasActivePath()
     {
-        return currentPath != null && currentWaypointIndex < currentPath.Count;
+        return movement.HasActivePath();
     }
 
     public Vector3 GetReachableGridPoint(
@@ -450,56 +211,13 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
         float maxRange,
         int attempts = 20)
     {
-        NavigationGrid grid = NavigationManager.Instance.OverworldGrid;
-
-        if (grid == null)
-        {
-            Debug.LogWarning("Navigation grid is null");
-            return myInfo.transform.position;
-        }
-
-        // Ensure origin is inside a walkable cell.
-        Vector2Int originCell =
-            grid.WorldToCell(origin);
-
-        NavigationCell startCell =
-            grid.GetCell(originCell);
-
-        if (startCell == null || !startCell.Walkable)
-        {
-            origin = myInfo.transform.position;
-        }
-
-        for (int i = 0; i < attempts; i++)
-        {
-            Vector2 dir2D = Random.insideUnitCircle.normalized;
-
-            float t = Random.value;
-            float dist = Mathf.Lerp(minRange, maxRange, t * t);
-
-            Vector3 candidate =
-                origin +
-                new Vector3(dir2D.x, dir2D.y, 0f) * dist;
-
-            Vector2Int candidateCell =
-                grid.WorldToCell(candidate);
-
-            NavigationCell cell =
-                grid.GetCell(candidateCell);
-
-            if (cell == null)
-                continue;
-
-            if (!cell.Walkable)
-                continue;
-
-            return cell.WorldPosition;
-        }
-
-        Debug.LogWarning(
-            $"No valid grid point found for origin {origin}, maxRange {maxRange}");
-
-        return myInfo.transform.position;
+        return NavigationManager.Instance.GetReachableGridPoint(
+            origin,
+            myInfo.transform.position,
+            minRange,
+            maxRange,
+            attempts
+        );
     }
 
     /// <summary>
@@ -509,57 +227,10 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
     /// </summary>
     public Vector3 FindClosestReachablePoint(Vector3 target)
     {
-        NavigationGrid grid =
-            NavigationManager.Instance.OverworldGrid;
-
-        if (grid == null)
-            return transform.position;
-
-        // Check target itself first.
-        Vector2Int targetCell =
-            grid.WorldToCell(target);
-
-        NavigationCell cell =
-            grid.GetCell(targetCell);
-
-        if (cell != null &&
-            cell.Walkable)
-        {
-            return cell.WorldPosition;
-        }
-
-        // Search outward in rings.
-        for (float r = 2f; r <= 20f; r += 2f)
-        {
-            for (int i = 0; i < 12; i++)
-            {
-                float angle = i * 30f * Mathf.Deg2Rad;
-
-                Vector3 candidate =
-                    target +
-                    new Vector3(
-                        Mathf.Cos(angle),
-                        Mathf.Sin(angle),
-                        0f) * r;
-
-                Vector2Int candidateCell =
-                    grid.WorldToCell(candidate);
-
-                NavigationCell candidateNavCell =
-                    grid.GetCell(candidateCell);
-
-                if (candidateNavCell == null)
-                    continue;
-
-                if (!candidateNavCell.Walkable)
-                    continue;
-
-                return candidateNavCell.WorldPosition;
-            }
-        }
-
-        // Fallback to current position.
-        return transform.position;
+        return NavigationManager.Instance.FindClosestReachablePoint(
+            target,
+            myInfo.transform.position
+        );
     }
 
     public GameObject FindFriendlyQueen()
@@ -869,7 +540,7 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
 
     public void UpgradeSpeed(float mult)
     {
-        moveSpeed *= mult;
+        movement.MultiplySpeed(mult);
     }
 
     public void UpgradeFoodMult(float mult)

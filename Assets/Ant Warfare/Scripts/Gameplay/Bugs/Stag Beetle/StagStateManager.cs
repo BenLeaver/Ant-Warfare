@@ -32,8 +32,11 @@ public class StagStateManager : BugStateManager
         AttackIdleState = new StagAttackIdleState(this);
         SimpleAttackState = new StagSimpleAttackState(this);
         ThrowState = new StagThrowState(this);
+    }
 
-        currentMoveSpeed = moveSpeed;
+    private void Start()
+    {
+        ChangeSpeed(moveSpeed);
 
         currentState = IdleState;
         currentState.EnterState();
@@ -46,55 +49,50 @@ public class StagStateManager : BugStateManager
 
     public Vector3 GetEnemyThrowTarget(GameObject thrownAnt)
     {
-        NavigationGrid grid = NavigationManager.Instance.OverworldGrid;
-
         const float maxThrowRange = 20f;
         const float minThrowRange = 10f;
         const int attempts = 100;
 
-        UnitInfo targetEnemy = FindFurthestEnemyInRange(maxThrowRange, minThrowRange, thrownAnt);
-        Vector3 targetPos;
+        NavigationManager navigation = NavigationManager.Instance;
 
+        UnitInfo targetEnemy = FindFurthestEnemyInRange(
+            maxThrowRange,
+            minThrowRange,
+            thrownAnt
+        );
+
+        // Prefer throwing towards another enemy.
         if (targetEnemy != null)
         {
-            // Throw ant towards another enemy within the range.
-            targetPos = targetEnemy.transform.position;
-            float rX = Random.Range(-1.5f, 1.5f);
-            float rY = Random.Range(-1.5f, 1.5f);
-            targetPos.x += rX;
-            targetPos.y += rY;
+            Vector3 targetPos = targetEnemy.transform.position;
 
+            targetPos.x += Random.Range(-1.5f, 1.5f);
+            targetPos.y += Random.Range(-1.5f, 1.5f);
 
-            Vector2Int cell = grid.WorldToCell(targetPos);
-            NavigationCell navCell = grid.GetCell(cell);
-
-            if (navCell != null && navCell.Walkable)
+            if (navigation.TryGetWalkablePoint(
+                targetPos,
+                out Vector3 validTarget))
             {
-                return navCell.WorldPosition;
+                return validTarget;
             }
         }
-        
-        for (int i = 0; i < attempts; i++)
+
+        // Otherwise, generate a random walkable destination.
+        Vector3 randomTarget = navigation.GetReachableGridPoint(
+            transform.position,
+            transform.position,
+            minThrowRange,
+            maxThrowRange,
+            attempts
+        );
+
+        if (randomTarget == transform.position)
         {
-            // Throw ant in a random direction
-            Vector2 dir = Random.insideUnitCircle.normalized;
-            float dist = Random.Range(maxThrowRange * 0.5f, maxThrowRange);
-
-            Vector3 candidate =
-                myInfo.transform.position +
-                new Vector3(dir.x, dir.y, 0f) * dist;
-
-            Vector2Int cell = grid.WorldToCell(candidate);
-            NavigationCell navCell = grid.GetCell(cell);
-
-            if (navCell != null && navCell.Walkable)
-            {
-                return navCell.WorldPosition;
-            }
+            Debug.LogWarning(
+                $"[{name}] Could not find a valid throw target."
+            );
         }
 
-        Debug.LogWarning($"[{name}] GetEnemyThrowTarget failed: no reachable target found.");
-
-        return myInfo.transform.position;
+        return randomTarget;
     }
 }

@@ -210,6 +210,7 @@ GameObject:
   - component: {fileID: 8456778941846023881}
   - component: {fileID: -7743638104146851355}
   - component: {fileID: -4110333519508002980}
+  - component: {fileID: 4007579593922795959}
   m_Layer: 9
   m_Name: SuperSoldier(Fire)
   m_TagString: Ant
@@ -415,9 +416,30 @@ MonoBehaviour:
   attackDelay: 1
   pickupRange: 1
   moveSpeed: 4.6
-  waypointReachDistance: 0.5
+  collisionRadius: 0.4
+  collisionMass: 10
   firstAid: 0
   foodMult: 1
+  problematic: 0
+--- !u!114 &4007579593922795959
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8200308034547834947}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe1ba1fdeab7ff04ab75023e3670851d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  moveSpeed: 3.5
+  waypointReachDistance: 0.5
+  rotationSpeed: 10
+  enableSeparation: 1
+  separationRadius: 5
+  separationWeight: 0.2
+  enableCollisionResolution: 1
 --- !u!1 &8253315209348739095
 GameObject:
   m_ObjectHideFlags: 0
