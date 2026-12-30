@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
-using UnityEngine.AI;
+using Ant.Navigation;
 
 [System.Serializable]
 public class PheromoneInfo
@@ -209,14 +209,26 @@ public class ColonyPheromonesManager : MonoBehaviour
                 info.amountText.text = $"{info.remaining}/{info.total}";
 
             GameObject newMarker = Instantiate(info.prefab, markerPos, markerRotation);
+
+            NavigationGrid grid = NavigationManager.Instance.OverworldGrid;
             Vector3 direction = markerRotation * Vector3.up;
 
             float targetDist = 20f;
             Vector3 target = markerPos + direction.normalized * targetDist;
 
-            // Reduce target distance by 2 until target is reachable.
-            while (targetDist > 0f && !HasValidPath(markerPos, target))
+            for (int i = 0; i < 10; i++)
             {
+                Vector2Int cell = grid.WorldToCell(target);
+
+                NavigationCell navCell = grid.GetCell(cell);
+
+                if (navCell != null && navCell.Walkable)
+                {
+                    target = navCell.WorldPosition;
+                    break;
+                }
+
+                // Reduce target distance by 2 until target is reachable.
                 targetDist -= 2f;
                 target = markerPos + direction.normalized * targetDist;
             }
@@ -226,27 +238,6 @@ public class ColonyPheromonesManager : MonoBehaviour
             newMarker.GetComponent<MarkerData>().mgr = this;
             markers.Add(newMarker);
         }
-    }
-
-    /// <summary>
-    /// Checks whether there exists a valid navmesh path from the start to the end point.
-    /// </summary>
-    private bool HasValidPath(Vector3 start, Vector3 end)
-    {
-        // Flatten
-        start.z = 0f;
-        end.z = 0f;
-
-        // Snap start and end to navmesh
-        if (!NavMesh.SamplePosition(start, out NavMeshHit hitStart, 1f, NavMesh.AllAreas))
-            return false;
-
-        if (!NavMesh.SamplePosition(end, out NavMeshHit hitEnd, 1f, NavMesh.AllAreas))
-            return false;
-
-        NavMeshPath path = new NavMeshPath();
-        bool found = NavMesh.CalculatePath(start, end, NavMesh.AllAreas, path);
-        return found && path.status == NavMeshPathStatus.PathComplete;
     }
 
     /// <summary>

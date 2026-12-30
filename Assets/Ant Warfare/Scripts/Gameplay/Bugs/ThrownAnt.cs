@@ -1,24 +1,28 @@
 using UnityEngine;
-using UnityEngine.AI;
+using Ant.Navigation;
 using System.Collections.Generic;
 
 /// <summary>
 /// Component which can be added to an ant to handle throwing it.
+/// 
+/// Temporarily disables normal ant behaviour, moves the ant in an arc towards a target, and applies damage to itself and nearby ants on impact.
 /// </summary>
 public class ThrownAnt : MonoBehaviour
 {
     private Vector3 start;
     private Vector3 target;
+
     private float duration;
     private float elapsed;
-
-    private NavMeshAgent agent;
-    private Collider col;
 
     private float damage;
     private bool finished;
 
     private UnitInfo myInfo;
+    private UnitMovement movement;
+
+    private Collider col;
+    private bool wasColliderEnabled;
 
     private GameObject impactParticleEffect;
 
@@ -40,14 +44,19 @@ public class ThrownAnt : MonoBehaviour
         elapsed = 0f;
         finished = false;
 
-        
-
-        agent = GetComponent<NavMeshAgent>();
+        movement = GetComponent<UnitMovement>();
         col = GetComponent<Collider>();
 
-        if (myInfo.antWorld != null) myInfo.antWorld.Disable();
-        if (agent) agent.enabled = false;
-        if (col) col.enabled = false;
+        if (myInfo.antWorld != null)
+        {
+            myInfo.antWorld.StopMovement();
+            myInfo.antWorld.Disable();
+        }
+        if (col != null)
+        {
+            wasColliderEnabled = col.enabled;
+            col.enabled = false;    
+        }
 
         this.impactParticleEffect = impactParticleEffect;
     }
@@ -81,15 +90,24 @@ public class ThrownAnt : MonoBehaviour
     private void Land()
     {
         finished = true;
-        Instantiate(impactParticleEffect, myInfo.transform.position, Quaternion.identity);
 
-        if (agent)
+        // Ensure landing position is valid
+        Vector3 landingPos = target;
+        NavigationManager navigation = NavigationManager.Instance;
+
+        if (navigation != null)
         {
-            agent.enabled = true;
-            agent.Warp(transform.position); // snap safely to navmesh
+            landingPos = navigation.FindClosestReachablePoint(target, start);
         }
 
-        if (col) col.enabled = true;
+        myInfo.transform.position = landingPos;
+
+        if (impactParticleEffect != null)
+        {
+            Instantiate(impactParticleEffect, myInfo.transform.position, Quaternion.identity);
+        }
+
+        if (col != null) col.enabled = wasColliderEnabled;
         if (myInfo.antWorld != null) myInfo.antWorld.Enable();
 
         myInfo.health.UpdateHealth(damage);
@@ -111,13 +129,12 @@ public class ThrownAnt : MonoBehaviour
 
         foreach (UnitInfo u in nearbyUnits)
         {
+            if (u == myInfo) continue;
+
             float dist = Vector3.Distance(myInfo.transform.position, u.transform.position);
             if (dist <= damageRange)
             {
-                if (u.go != this.gameObject)
-                {
-                    u.health.UpdateHealth(damage / 2);
-                }
+                u.health.UpdateHealth(damage / 2f);
             }
         }
     }

@@ -1,8 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.AI;
 using Ant.AI;
+using Ant.Navigation;
 
 /// <summary>
 /// Implementation of IAntWorld for singleplayer, acting as a bridge between the world and the 
@@ -12,15 +12,12 @@ using Ant.AI;
 /// 
 /// Each worker/soldier ant owns an instance of this class.
 /// </summary>
-[RequireComponent(typeof(NavMeshAgent))]
-public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
+public class SingleplayerAntWorld : MonoBehaviour, IAntWorld, IPhysicalUnit
 {
     [SerializeField] private AntStateManager stateManager;
     [SerializeField] private AntContext context;
 
     private UnitInfo myInfo;
-
-    private NavMeshAgent agent;
     private Animator anim;
     public SHealth healthScript;
     public Transform mouth;
@@ -51,6 +48,25 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
     public Vector3 Position => myInfo.transform.position;
     public Vector3 MouthPosition => mouth.position;
 
+    // Navigation
+    [Header("Movement")]
+    private UnitMovement movement;
+    [SerializeField] private float moveSpeed = 3.5f;
+    public float MoveSpeed => movement.MoveSpeed;
+
+    public bool AutoRotate {
+        get => movement.AutoRotate;
+        set => movement.AutoRotate = value;
+    }
+
+
+    [Header("Collision Separation")]
+    [SerializeField] private float collisionRadius = 0.4f;
+    [SerializeField] private float collisionMass = 1f;
+
+    public float CollisionRadius => collisionRadius;
+    public float CollisionMass => collisionMass;
+
     private bool isDying = false;
 
     [Header("Upgrades")]
@@ -60,14 +76,15 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
     private float lastHealTime;
 
 
+    // Temp: For testing
+    public bool problematic = false;
+    public bool Problematic => problematic;
+
     void Awake()
     {
-        agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
-        agent.updateRotation = false;
-        agent.updateUpAxis = false;
-
         healthScript = GetComponent<SHealth>();
         anim = GetComponent<Animator>();
+        movement = GetComponent<UnitMovement>();
     }
 
     /// <summary>
@@ -90,6 +107,10 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
         // Register unit in manager
         myInfo = UnitManager.Instance.RegisterUnit(gameObject);
 
+        // Initialize movement component
+        movement.Initialize(myInfo);
+        movement.SetSpeed(moveSpeed);
+
         // Initialise state system.
         context = new AntContext(this);
         stateManager = new AntStateManager(context);
@@ -97,10 +118,11 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
         stateManager.Initialize();
 
         // Initialise AI brain debugging system.
-        if (GetComponent<AntAIDebug>())
+        AntAIDebug debug = GetComponent<AntAIDebug>();
+        if (debug != null)
         {
-            GetComponent<AntAIDebug>().context = context;
-            GetComponent<AntAIDebug>().manager = stateManager;
+            debug.context = context;
+            debug.manager = stateManager;
         }
     }
 
@@ -127,11 +149,13 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
         stateManager.StopPlayerIR();
     }
 
-    // Update is called once per frame
     void Update()
     {
         CheckUpgradesOnUpdate();
         stateManager.Tick(Time.deltaTime);
+        movement.Tick(Time.deltaTime);
+
+        anim.SetBool("isWalking", movement.HasActivePath());
 
         // Keep carried food attached to mouth
         if (foodCarried != null)
@@ -156,137 +180,58 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
 
     public void SetRotation(Vector3 direction)
     {
-        if (direction.sqrMagnitude < 0.001f) return;
-
-        float rotationSpeed = 10f;
-
-        direction.z = 0f;
-        Quaternion targetRotation = Quaternion.LookRotation(Vector3.forward, direction.normalized);
-
-        myInfo.transform.rotation = Quaternion.Slerp(
-            myInfo.transform.rotation, 
-            targetRotation, 
-            rotationSpeed * Time.deltaTime);
+        movement.SetRotation(direction);
     }
 
     public void SetDestination(Vector3 target)
     {
-        if (!agent.enabled) return;
-
-        anim.SetBool("isWalking", true);
-        agent.isStopped = false;
-        agent.SetDestination(target);
+        movement.SetDestination(target);
+        anim.SetBool("isWalking", movement.HasActivePath());
     }
 
     public void StopMovement()
     {
-        if (!agent.enabled) return;
-
+        movement.StopMovement();
         anim.SetBool("isWalking", false);
-        agent.isStopped = true;
-        agent.ResetPath();
     }
 
     public bool HasReached(Vector3 target, float threshold)
     {
-        if (!agent.enabled) return true;
-
-        if (agent.pathPending) return false;
-
-        return agent.remainingDistance <= threshold;
+        return Vector3.Distance(transform.position, target) <= threshold;
     }
 
     public bool HasActivePath()
     {
-        return (agent.hasPath || agent.pathPending);
+        return movement.HasActivePath();
     }
 
-    public Vector3 GetReachableNavMeshPoint(Vector3 origin, float minRange, float maxRange,
-    int attempts = 50, float snapDistance = 2f)
+    public Vector3 GetReachableGridPoint(
+        Vector3 origin,
+        float minRange,
+        float maxRange,
+        int attempts = 20)
     {
-        if (!agent.isOnNavMesh)
-        {
-            Debug.LogWarning("Ant is not on NavMesh");
-            return myInfo.transform.position;
-        }
-
-        // Ensure the origin is on the navmesh.
-        if (!NavMesh.SamplePosition(origin, out NavMeshHit originHit, Mathf.Infinity, agent.areaMask))
-        {
-            origin = agent.transform.position;
-        }
-        else
-        {
-            origin = originHit.position;
-        }
-
-        for (int i=0; i<attempts; i++)
-        {
-            Vector2 dir2D = Random.insideUnitCircle.normalized;
-            float t = Random.value;
-            float dist = Mathf.Lerp(minRange, maxRange, t * t);
-
-            Vector3 candidate = origin + new Vector3(dir2D.x, dir2D.y, 0f) * dist;
-
-            if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, snapDistance, agent.areaMask)) continue;
-
-            Vector3 flattened = new Vector3(hit.position.x, hit.position.y, 0f);
-
-            if (HasValidPath(flattened))
-                return flattened;
-        }
-        Debug.LogWarning($"No valid navmesh point found for origin {origin}, maxRange {maxRange}");
-        return myInfo.transform.position;
-    }
-
-    private bool HasValidPath(Vector3 target)
-    {
-        NavMeshPath _path = new NavMeshPath();
-        NavMesh.CalculatePath(agent.transform.position, target, NavMesh.AllAreas, _path);
-        return _path.status == NavMeshPathStatus.PathComplete;
+        return NavigationManager.Instance.GetReachableGridPoint(
+            origin,
+            myInfo.transform.position,
+            minRange,
+            maxRange,
+            attempts
+        );
     }
 
     /// <summary>
-    /// Finds the closest reachable point on the current navmesh to the target.
+    /// Finds the closest reachable point in the navigation grid to the target.
+    /// If the target itself is reachable, returns it.
+    /// Otherwise samples outward in rings until a reachable point is found.
     /// </summary>
     public Vector3 FindClosestReachablePoint(Vector3 target)
     {
-        NavMeshHit hit;
-
-        // Snap target to navmesh
-        if (!NavMesh.SamplePosition(target, out hit, 5f, NavMesh.AllAreas))
-            return agent.transform.position; // fallback to current position
-
-        // Check if reachable
-        NavMeshPath path = new NavMeshPath();
-        NavMesh.CalculatePath(agent.transform.position, hit.position, NavMesh.AllAreas, path);
-
-        if (path.status == NavMeshPathStatus.PathComplete)
-            return hit.position;
-
-        // Not reachable -> find closest reachable point
-        // Try sampling points around the target
-        for (float r = 2f; r <= 20f; r += 2f)
-        {
-            for (int i = 0; i < 12; i++)
-            {
-                float angle = i * 30f;
-                Vector3 offset = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * r;
-                Vector3 candidate = target + offset;
-
-                if (NavMesh.SamplePosition(candidate, out hit, 1f, NavMesh.AllAreas))
-                {
-                    NavMesh.CalculatePath(agent.transform.position, hit.position, NavMesh.AllAreas, path);
-                    if (path.status == NavMeshPathStatus.PathComplete)
-                        return hit.position;
-                }
-            }
-        }
-
-        return agent.transform.position;
+        return NavigationManager.Instance.FindClosestReachablePoint(
+            target,
+            myInfo.transform.position
+        );
     }
-
-
 
     public GameObject FindFriendlyQueen()
     {
@@ -595,7 +540,7 @@ public class SingleplayerAntWorld : MonoBehaviour, IAntWorld
 
     public void UpgradeSpeed(float mult)
     {
-        agent.speed *= mult;
+        movement.MultiplySpeed(mult);
     }
 
     public void UpgradeFoodMult(float mult)

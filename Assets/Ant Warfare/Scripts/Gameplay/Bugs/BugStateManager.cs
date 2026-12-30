@@ -1,48 +1,37 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.AI;
+using Ant.Navigation;
 
 /// <summary>
-/// A StateManager used to represent a unit in the game e.g. Beetles.
+/// Base state manager for bug units.
 /// 
-/// Handles registering and unregistering in UnitManager, initialising a navmesh agent, rotating towards the navmesh 
-/// target, forwards taking damage to states, and handles spawning food and deleting the game object on death.
+/// Handles unit registration, movement & rotation (via UnitMovement), enemy queries, retreat behaviour, damage forwarding, and death.
 /// 
-/// Also contains useful utility methods to use when pathfinding with the navmesh.
-/// 
+/// Movement is handled by UnitMovement.
+/// Navigation is handled by NavigationManager.
 /// </summary>
-public class BugStateManager : StateManager
+[RequireComponent(typeof(UnitMovement))]
+public class BugStateManager : StateManager, IPhysicalUnit
 {
-    public enum RotationMode
-    {
-        MovementDirection,
-        ClosestEnemy,
-        None
-    }
-
     public UnitInfo myInfo;
-
-    //[Header("NavMesh & Movement")]
-    public UnityEngine.AI.NavMeshAgent Agent;
-    private NavMeshPath _path;
     public Animator anim;
-    public float rotationSpeed = 5f;
 
-    //[Header("Death")]
+    protected UnitMovement movement;
+
     public GameObject foodPrefab;
     public int foodAmount = 5;
     public float dropRadius = 2f;
 
-    protected RotationMode currentRotationMode = RotationMode.MovementDirection;
+    [Header("Physical Properties")]
+
+    [SerializeField] private float collisionRadius = 0.75f;
+    [SerializeField] private float collisionMass = 5f;
+
+    public float CollisionRadius => collisionRadius;
+    public float CollisionMass => collisionMass;
 
     protected virtual void Awake()
     {
-        Agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
-        Agent.updateRotation = false;
-        Agent.updateUpAxis = false;
-
-        _path = new NavMeshPath();
+        movement = GetComponent<UnitMovement>();
     }
 
     private void OnEnable()
@@ -50,60 +39,50 @@ public class BugStateManager : StateManager
         if (UnitManager.Instance != null)
         {
             myInfo = UnitManager.Instance.RegisterUnit(gameObject);
+            movement.Initialize(myInfo);
         }
     }
 
     public override void Update()
     {
         base.Update();
+
+        movement.Tick(Time.deltaTime);
+        movement.UpdateRotation(Time.deltaTime);
+        anim.SetBool("isMoving", movement.HasActivePath());
     }
 
-    protected void LateUpdate()
+    public bool HasActivePath()
     {
-        switch (currentRotationMode)
-        {
-            case RotationMode.MovementDirection:
-                RotateTowardsMovementTarget();
-                break;
-            case RotationMode.ClosestEnemy:
-                RotateTowardsClosestEnemy();
-                break;
-            case RotationMode.None:
-                break;
-        }
+        return movement.HasActivePath();
     }
 
-    public void SetRotationMode(RotationMode mode)
+    public void SetDestination(Vector3 target)
     {
-        currentRotationMode = mode;
+        movement.SetDestination(target);
+        anim.SetBool("isMoving", movement.HasActivePath());
     }
 
-    /// <summary>
-    /// Smoothly rotates the to face its NavMesh steering target.
-    /// </summary>
-    protected void RotateTowardsMovementTarget()
+    public void StopMovement()
     {
-        Vector3 direction = Agent.steeringTarget - myInfo.transform.position;
-        if (direction.sqrMagnitude > 0.1f)
-        {
-            Quaternion targetRotation = Quaternion.LookRotation(Vector3.forward, direction);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * rotationSpeed);
-        }
+        movement.StopMovement();
+        anim.SetBool("isMoving", false);
     }
 
-    protected void RotateTowardsClosestEnemy()
+    public void ChangeSpeed(float newSpeed)
     {
-        UnitInfo enemy = FindNearestEnemy();
+        movement.SetSpeed(newSpeed);
+        anim.SetFloat("moveSpeed", movement.MoveSpeed);
+    }
 
-        if (enemy == null) return;
+    public void SetRotation(Vector3 direction)
+    {
+        movement.SetRotation(direction);
+    }
 
-        Vector3 direction = enemy.transform.position - myInfo.transform.position;
-
-        if (direction.sqrMagnitude > 0.1f)
-        {
-            Quaternion targetRotation = Quaternion.LookRotation(Vector3.forward, direction);
-            myInfo.transform.rotation = Quaternion.Slerp(myInfo.transform.rotation, targetRotation, Time.deltaTime * rotationSpeed);
-        }
+    public void SetRotationMode(UnitMovement.RotationMode mode)
+    {
+        movement.SetRotationMode(mode);
     }
 
     /// <summary>
@@ -184,59 +163,19 @@ public class BugStateManager : StateManager
         Destroy(gameObject);
     }
 
-    /// <summary>
-    /// Returns whether the navmesh agent can find a path to the specified target point.
-    /// </summary>
-    /// <param name="target">Vector3 representing the target coordinates.</param>
-    /// <returns></returns>
-    public bool HasValidPath(Vector3 target)
+    public Vector3 GetReachableGridPoint(
+        Vector3 origin,
+        float minRange,
+        float maxRange,
+        int attempts = 20)
     {
-        if (!Agent.isOnNavMesh) return false;
-
-        NavMesh.CalculatePath(Agent.transform.position, target, NavMesh.AllAreas, _path);
-        return _path.status == NavMeshPathStatus.PathComplete;
-    }
-
-    public Vector3 GetReachableNavMeshPoint(Vector3 origin, float minRange, float maxRange,
-    int attempts = 50, float snapDistance = 2f)
-    {
-        if (!Agent.isOnNavMesh)
-        {
-            Debug.LogWarning("Bug is not on NavMesh");
-            return transform.position;
-        }
-        for (int i = 0; i < attempts; i++)
-        {
-            Vector2 dir2D = Random.insideUnitCircle.normalized;
-            float dist = Random.Range(minRange, maxRange);
-
-            Vector3 candidate =
-                origin + new Vector3(dir2D.x, dir2D.y, 0f) * dist;
-
-            if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, snapDistance, Agent.areaMask))
-                continue;
-
-            Vector3 flattened = new Vector3(hit.position.x, hit.position.y, 0f);
-
-            if (HasValidPath(flattened))
-                return flattened;
-        }
-        Debug.LogWarning("No valid navmesh point found");
-        return transform.position;
-    }
-
-    /// <summary>
-    /// Attempts to snap a point to the nearest NavMesh location.
-    /// </summary>
-    public bool TryGetNavmeshPointNear(Vector3 point, float snapDistance, out Vector3 result)
-    {
-        if (NavMesh.SamplePosition(point, out NavMeshHit hit, snapDistance, NavMesh.AllAreas))
-        {
-            result = hit.position;
-            return true;
-        }
-        result = point;
-        return false;
+        return NavigationManager.Instance.GetReachableGridPoint(
+            origin,
+            fallback: myInfo.transform.position,
+            minRange: minRange,
+            maxRange: maxRange,
+            attempts: attempts
+        );
     }
 
     /// <summary>
@@ -259,31 +198,33 @@ public class BugStateManager : StateManager
         // No enemy: fallback to a generic movement point
         if (enemy == null)
         {
-            Vector3 fallback =
-                GetReachableNavMeshPoint(transform.position, 3f, 8f, maxAttempts);
-
-            if (fallback == transform.position)
-            {
-                Debug.LogWarning(
-                    $"[{name}] Retreat fallback failed (no enemy): no reachable NavMesh point found.");
-            }
-
-            return fallback;
+            return GetReachableGridPoint(
+                transform.position,
+                3f,
+                8f,
+                maxAttempts
+            );
         }
 
         // Direction away from the enemy
-        Vector3 away = transform.position - enemy.transform.position;
+        Vector3 away = myInfo.transform.position - enemy.transform.position;
+
+        away.z = 0f;
 
         if (away.sqrMagnitude < 0.01f)
+        {
             away = Random.insideUnitCircle.normalized;
+        }
         else
+        {
             away.Normalize();
+        }
 
         // Bias the origin slightly away from the enemy to reduce bad samples
-        Vector3 biasedOrigin = transform.position + away * 0.5f;
+        Vector3 biasedOrigin = myInfo.transform.position + away * 0.5f;
 
         Vector3 retreatPoint =
-            GetReachableNavMeshPoint(
+            GetReachableGridPoint(
                 biasedOrigin,
                 minRange: 6f,
                 maxRange: 12f,

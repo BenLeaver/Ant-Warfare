@@ -14,6 +14,7 @@ public class StagSimpleAttackState : StagBaseState
     private bool attacked;
 
     public override void EnterState() {
+        manager.SetRotationMode(UnitMovement.RotationMode.ClosestEnemy);
         manager.currentStateName = "SimpleAttack";
         manager.anim.SetBool("isMoving", false);
         manager.anim.SetInteger("attackDecision", 1);

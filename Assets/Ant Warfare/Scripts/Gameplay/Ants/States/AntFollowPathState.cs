@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using Ant.AI;
 
@@ -31,10 +30,15 @@ public class AntFollowPathState : BaseAntState
 
         if (!isResuming)
         {
-            context.UltimateTarget = target; 
+            context.UltimateTarget = target;
             context.LocalTarget = context.GetValidPointWithinRange(target, 0f, 7.5f);
-        }
 
+            if (context.World.Problematic)
+            {
+                Debug.Log($"Entering FollowPath state for the first time and moving towards: L:{context.LocalTarget} U:{target}");
+            }
+        }
+        
         context.World.SetDestination(context.LocalTarget);
     }
 
@@ -45,13 +49,11 @@ public class AntFollowPathState : BaseAntState
         IRCheckTimer += deltaTime;
         if (CheckInterrupts()) return;
 
-        if (Vector3.Distance(context.World.Position, context.LocalTarget) <= 2f)
+        if (Vector3.Distance(context.World.Position, context.LocalTarget) <= 1f)
         {
             manager.DecideNextState();
             return;
         }
-
-        context.FaceLocalTarget();
 
         // Just double check that the agent is still moving towards the destination.
         // If it was disrupted somehow, and the path is lost, sets destination again.

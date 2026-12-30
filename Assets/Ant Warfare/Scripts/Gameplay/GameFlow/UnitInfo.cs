@@ -20,6 +20,11 @@ public class UnitInfo
     public UnitType unitType;
 
     public Vector2Int cell;
+
+    public float Radius; // Radius used for collision separation
+
+    public float Mass; // Relative weight used when resolving overlaps
+
 }
 
 public static class UnitInfoExtensions

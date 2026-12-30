@@ -69,7 +69,20 @@ public class UnitManager : MonoBehaviour
             playerScript = unit.GetComponent<Player_Singleplayer>()
         };
 
+        var physical = unit.GetComponent<IPhysicalUnit>();
+
         info.team = info.health.Team;
+
+        if (physical != null)
+        {
+            info.Radius = physical.CollisionRadius;
+            info.Mass = physical.CollisionMass;
+        }
+        else
+        {
+            info.Radius = 0.5f;
+            info.Mass = 1f;
+        }
 
         // Determine unit type
         if (info.playerScript != null)
@@ -87,9 +100,14 @@ public class UnitManager : MonoBehaviour
         }
         else if (info.antWorld != null)
         {
-            info.unitType = info.antWorld.Type == AntType.Worker
-                ? UnitType.Worker
-                : UnitType.Soldier;
+            if (info.antWorld.Type == AntType.Worker)
+            {
+                info.unitType = UnitType.Worker;
+            }
+            else
+            {
+                info.unitType = UnitType.Soldier;
+            }
         }
         else
         {
