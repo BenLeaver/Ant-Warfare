@@ -57,7 +57,6 @@ public class PheromoneMarkerManager : MonoBehaviour
         colonyPheromonesManager.RemoveAllMarkers();
     }
 
-
     public void RecruitPlayerFollow()
     {
         float recruitRange = 10f;

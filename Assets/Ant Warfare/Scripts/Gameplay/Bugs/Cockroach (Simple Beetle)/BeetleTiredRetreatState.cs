@@ -46,7 +46,7 @@ public class BeetleTiredRetreatState : BeetleBaseState
         float speedFactor = Mathf.Lerp(1f, 0.4f, t);
         manager.ChangeSpeed(manager.fastRetreatSpeed * speedFactor);
 
-        if (!manager.Agent.pathPending && manager.Agent.remainingDistance <= 0.5f)
+        if (!manager.HasActivePath())
         {
             SetRetreatDestination();
         }
@@ -58,7 +58,7 @@ public class BeetleTiredRetreatState : BeetleBaseState
     private void SetRetreatDestination()
     {
         Vector3 destination = manager.GetRetreatPoint();
-        manager.Agent.SetDestination(destination);
+        manager.SetDestination(destination);
     }
 
     public override void OnDamageTaken() { }

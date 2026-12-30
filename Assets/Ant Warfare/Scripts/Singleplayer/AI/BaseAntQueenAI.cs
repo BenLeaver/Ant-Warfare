@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 /// AI logic for an ant queen. Handles spawning ants, managing upgrades, colony food, and 
 /// attack/retreat decisions.
 /// </summary>
-public class BaseAntQueenAI : MonoBehaviour
+public class BaseAntQueenAI : MonoBehaviour, IPhysicalUnit
 {
     public GameObject player;
     public string species;
@@ -52,6 +52,16 @@ public class BaseAntQueenAI : MonoBehaviour
     public float lastHealTime = 0f;
     public bool aphidFarming = false;
     public bool lastStand = false;
+
+    [Header("Physical Properties")]
+
+    [SerializeField]
+    private float collisionRadius = 0.7f;
+    [SerializeField]
+    private float collisionMass = 20f;
+
+    public float CollisionRadius => collisionRadius;
+    public float CollisionMass => collisionMass;
 
     public void Initialise(int team, Vector3 spawnPos, GameObject playerRef=null, int difficulty=0)
     {

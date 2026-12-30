@@ -93,14 +93,26 @@ public class AntContext
         World.Attack(CurrentEnemyTarget);
     }
 
+
     /// <summary>
-    /// Given an origin, returns a reachable point on the navmesh within 
-    /// the minimum and maximum range.
+    /// Requests a random walkable point within the specified range from the world.
     /// 
-    /// If no reachable point was found, just returns this ant's current world position.
+    /// Returns the ant's current position if no valid point was found.
     /// <returns></returns>
     public Vector3 GetValidPointWithinRange(Vector3 origin, float minRange, float maxRange)
     {
-        return World.GetReachableNavMeshPoint(origin, minRange, maxRange);
+        return World.GetReachableGridPoint(origin, minRange, maxRange);
     }
+
+    public void DisableAutoRotation()
+    {
+        World.AutoRotate = false;
+    }
+
+    public void EnableAutoRotation()
+    {
+        World.AutoRotate = true;
+    }
+
+
 }

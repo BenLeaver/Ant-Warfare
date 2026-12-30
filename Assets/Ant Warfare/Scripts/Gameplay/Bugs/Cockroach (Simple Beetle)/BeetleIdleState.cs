@@ -18,7 +18,7 @@ public class BeetleIdleState : BeetleBaseState
         manager.currentStateName = "Idle";
         idleTime = Random.Range(2f, 5f);
         elapsed = 0f;
-        manager.Agent.ResetPath();
+        manager.StopMovement();
         manager.ChangeSpeed(0f);
     }
 

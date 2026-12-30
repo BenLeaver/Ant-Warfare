@@ -1,6 +1,5 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
+using Ant.Navigation;
 
 /// <summary>
 /// Acts as context for the stage beetle's finite state machine.
@@ -8,9 +7,8 @@ using UnityEngine;
 /// </summary>
 public class StagStateManager : BugStateManager
 {
-    [Header("NavMesh & Movement")]
-    public float moveSpeed = 2f;
-    public float fastMoveSpeed = 3f;
+    [Header("Movement")]
+    public float moveSpeed = 3f;
 
     [Header("Attacks")]
     public float simpleAttackDamage = 50f;
@@ -34,6 +32,11 @@ public class StagStateManager : BugStateManager
         AttackIdleState = new StagAttackIdleState(this);
         SimpleAttackState = new StagSimpleAttackState(this);
         ThrowState = new StagThrowState(this);
+    }
+
+    private void Start()
+    {
+        ChangeSpeed(moveSpeed);
 
         currentState = IdleState;
         currentState.EnterState();
@@ -50,45 +53,46 @@ public class StagStateManager : BugStateManager
         const float minThrowRange = 10f;
         const int attempts = 100;
 
-        UnitInfo targetEnemy = FindFurthestEnemyInRange(maxThrowRange, minThrowRange, thrownAnt);
-        Vector3 targetPos;
+        NavigationManager navigation = NavigationManager.Instance;
 
+        UnitInfo targetEnemy = FindFurthestEnemyInRange(
+            maxThrowRange,
+            minThrowRange,
+            thrownAnt
+        );
+
+        // Prefer throwing towards another enemy.
         if (targetEnemy != null)
         {
-            // Throw ant towards another enemy within the range.
-            targetPos = targetEnemy.transform.position;
-            float rX = Random.Range(-1.5f, 1.5f);
-            float rY = Random.Range(-1.5f, 1.5f);
-            targetPos.x += rX;
-            targetPos.y += rY;
+            Vector3 targetPos = targetEnemy.transform.position;
 
-            if (UnityEngine.AI.NavMesh.SamplePosition(targetPos, out UnityEngine.AI.NavMeshHit hit, 5f, UnityEngine.AI.NavMesh.AllAreas) 
-                && HasValidPath(hit.position))
+            targetPos.x += Random.Range(-1.5f, 1.5f);
+            targetPos.y += Random.Range(-1.5f, 1.5f);
+
+            if (navigation.TryGetWalkablePoint(
+                targetPos,
+                out Vector3 validTarget))
             {
-                return hit.position;
+                return validTarget;
             }
-            // If path is invalid (unlikely), fall through to random logic
         }
-        
-        for (int i = 0; i < attempts; i++)
+
+        // Otherwise, generate a random walkable destination.
+        Vector3 randomTarget = navigation.GetReachableGridPoint(
+            transform.position,
+            transform.position,
+            minThrowRange,
+            maxThrowRange,
+            attempts
+        );
+
+        if (randomTarget == transform.position)
         {
-            // Throw ant in a random direction
-            Vector2 dir = Random.insideUnitCircle.normalized;
-            float dist = Random.Range(maxThrowRange * 0.5f, maxThrowRange);
-
-            Vector3 candidate =
-                myInfo.transform.position +
-                new Vector3(dir.x, dir.y, 0f) * dist;
-
-            if (!UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit hit, 5f, UnityEngine.AI.NavMesh.AllAreas))
-                continue;
-
-            if (HasValidPath(hit.position))
-                return hit.position;
+            Debug.LogWarning(
+                $"[{name}] Could not find a valid throw target."
+            );
         }
 
-        Debug.LogWarning($"[{name}] GetEnemyThrowTarget failed: no reachable target found.");
-
-        return myInfo.transform.position;
+        return randomTarget;
     }
 }
